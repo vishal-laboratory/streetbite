@@ -1,123 +1,83 @@
 import 'package:flutter/material.dart';
-import 'package:streetbite/auth/auth_service.dart';
-import 'package:streetbite/pages/login_screen.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:streetbite/logic/auth/auth_bloc.dart';
+import 'package:streetbite/logic/auth/auth_event.dart';
+import 'package:streetbite/logic/auth/auth_state.dart';
 
-class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
+class RegisterScreen extends StatefulWidget {
+  const RegisterScreen({super.key});
 
   @override
-  State<RegisterPage> createState() => _RegisterPageState();
+  State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterPageState extends State<RegisterPage> {
-
-  final authService = AuthService();
-
-  // text controller
-
-  final _displayNameController = TextEditingController();
+class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-
-  // on signup button pressed
-  void signUp() async {
+  void _onSignUpPressed() {
     final email = _emailController.text;
     final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
-    final displayName = _displayNameController.text;
 
     if (password != confirmPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Passwords don't match")),
+        const SnackBar(content: Text("Passwords do not match")),
       );
       return;
     }
 
-    try {
-      final response = await Supabase.instance.client.auth.signUp(
-        email: email,
-        password: password,
-        data: {
-          'display_name': displayName,
-        },
-      );
-
-      final user = response.user;
-
-      // Insert into profiles
-      await Supabase.instance.client.from('profiles').upsert({
-        'id': user!.id,
-        'display_name': displayName,
-      });
-
-      Navigator.pop(context);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
-      }
-    }
+    context.read<AuthBloc>().add(AuthSignUpRequested(email: email, password: password));
   }
 
-
-
-
-
-    @override
+  @override
   Widget build(BuildContext context) {
-    return  Scaffold(
-      appBar: AppBar(title: Text("Sign Up"),),
-        body: ListView(
-          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 50),
+    return Scaffold(
+      appBar: AppBar(title: const Text("Register")),
+      body: BlocListener<AuthBloc, AuthState>(
+        listener: (context, state) {
+          if (state.status == AuthStatus.unauthenticated && state.errorMessage != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(state.errorMessage!)),
+            );
+          } else if (state.status == AuthStatus.authenticated) {
+             Navigator.pop(context); // Go back to auth gate -> home
+          }
+        },
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 50),
           children: [
-            // Display name
-            TextField(
-              controller: _displayNameController,
-              decoration: InputDecoration(labelText: "Name"),
-            ),
-            SizedBox(height: 12),
-
-
-            // email
             TextField(
               controller: _emailController,
-              decoration: InputDecoration(
-                  labelText: "Email"
-              ),
+              decoration: const InputDecoration(labelText: "Email"),
             ),
-
-            SizedBox(height: 12),
-            // password
+            const SizedBox(height: 12),
             TextField(
-              decoration: InputDecoration(
-                labelText: "Password" ,
-              ),
               controller: _passwordController,
+              decoration: const InputDecoration(labelText: "Password"),
+              obscureText: true,
             ),
-SizedBox(height: 12,),
-// confirm password
+             const SizedBox(height: 12),
             TextField(
-              decoration: InputDecoration(
-                labelText: "Confirm Password" ,
-              ),
               controller: _confirmPasswordController,
+              decoration: const InputDecoration(labelText: "Confirm Password"),
+              obscureText: true,
             ),
-
-            ElevatedButton(onPressed: signUp, child: const Text("Sign Up"),),
-
-            SizedBox(height: 12),
-            GestureDetector(
-              onTap: () => Navigator.push(context,MaterialPageRoute(builder: (context) =>  LoginScreen(),),),
-              child:Center(
-                child: Text("Already have an account? Login"),
-              ),
-            )
-
+            const SizedBox(height: 20),
+            BlocBuilder<AuthBloc, AuthState>(
+              builder: (context, state) {
+                return state.isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : ElevatedButton(
+                        onPressed: _onSignUpPressed,
+                        child: const Text("SIGN UP"),
+                      );
+              },
+            ),
           ],
-
-        )
+        ),
+      ),
     );
   }
 }
